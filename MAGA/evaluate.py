@@ -1,6 +1,9 @@
 import os
 import argparse
 import pandas as pd
+import numpy as np
+import math
+from typing import Any
 from datasets import load_dataset, Dataset
 from sklearn.metrics import accuracy_score, f1_score, confusion_matrix, roc_auc_score
 
@@ -31,18 +34,19 @@ def parse_arguments():
 
 
 def find_threshold(df: pd.DataFrame, target_fpr: float, human_like_score: bool) -> float:
-    """Situation where target_fpr cannot be reached due to rounding due to too few human data is not considered.
-    Our metrics contains tnr = 1 - fpr, so you can get real fpr when target fpr is not reached"""
-    human_group_df = df[df["label"] == 0]
-    n_human = len(human_group_df)
+    """When an FPR of exactly 5% is unattainable, we select the highest attainable FPR below 5%.
+    Our metrics contains tnr = 1 - fpr, so you can get real fpr when target fpr is not reached."""
+    human_scores = df.loc[df["label"] == 0, "score"].to_numpy(dtype=np.float64)
+    n_human = len(human_scores)
+    k = math.floor(target_fpr * n_human)
+    human_scores = np.sort(human_scores)
     if human_like_score:
-        human_group_df = human_group_df.sort_values(by="score", ascending=True)
+        threshold = human_scores[k]
     else:
-        human_group_df = human_group_df.sort_values(by="score", ascending=False)
-    n_human_wrong = int(round(target_fpr * n_human))
-    threshold = human_group_df.iloc[n_human_wrong - 1]["score"]
-    threshold = threshold - 1e-10 if human_like_score else threshold + 1e-10
-    return threshold
+        threshold = np.nextafter(
+            human_scores[::-1][k], np.inf
+        )
+    return float(threshold)
 
 
 def compute_metrics(labels: list[int], scores: list[float], threshold: float, human_like_score: bool) -> tuple[
@@ -119,7 +123,7 @@ def process_group(group_df, args, group_name=None):
     return group_results
 
 
-def run_evaluation(args, results: Dataset, dataset: Dataset = None) -> list[dict[str, any]]:
+def run_evaluation(args, results: Dataset, dataset: Dataset = None) -> list[dict[str, Any]]:
     eval_results = []
 
     if dataset is None:
@@ -141,7 +145,7 @@ def run_evaluation(args, results: Dataset, dataset: Dataset = None) -> list[dict
             eval_results.extend(source_results)
 
     if args.on_domain:
-        def compute_domain_acc(group_df, domain: str, threshold: float, human_like_score: bool) -> list[dict[str, any]]:
+        def compute_domain_acc(group_df, domain: str, threshold: float, human_like_score: bool) -> list[dict[str, Any]]:
             labels = group_df["label"].tolist()
             scores = group_df["score"].tolist()
             if human_like_score:
