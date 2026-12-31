@@ -16,21 +16,22 @@
 
 ## Introduction
 
-Machine-Generated Text (MGT) is becoming increasingly difficult to distinguish from Human-Written Text (HWT). This trend has exacerbated malicious activities such as fake news and online fraud. The generalization ability of fine-tuned detectors relies heavily on dataset quality, and simply expanding the sources of MGT may become increasingly insufficient. Further augmentation of the generation process is required. Based on HC-Var's theory, enhancing the human-like alignment of MGT not only facilitates robustness testing of existing detectors but also boosts the generalization ability of detectors fine-tuned on such aligned MGT datasets. Therefore, we propose the **M**achine-**A**gment-**G**enerated Text via **A**lignment (MAGA) Detection Benchmark. MAGA integrates several alignment methods, ranging from prompt construction to **G**enerator-**D**etector **A**dversarial **R**einforcement **L**earning (GDARL) and the reasoning process. In our experiments, the RoBERTa detector fine-tuned on MAGA achieves an average improvement of 4.60\% in generalization AUC. Conversely, the aligned MGTs in MAGA also lead to an average decrease of 8.13\% in the AUC of selected detectors. We hope the MAGA Benchmark will provide valuable insights for future research on the generalization ability of MGT detectors.
+Diversifying training data across domains and generators alone may be insufficient to improve the generalization of Machine-Generated Text (MGT) detectors. Prior work links cross-prompt generalization to human-like alignment, the distributional similarity between MGT and Human-Written Text (HWT). We propose alignment-based generation augmentation as a new fundamental dimension of dataset construction. MAGA-Bench compares four methods across 20 domains, 12 generators, and two languages, holding human texts and title-to-generator assignments fixed. These methods span prompt construction, inference-time refinement, and adversarial reinforcement learning. For the latter, we propose Cross-Mutual Reward (CMR), where generator groups receive rewards from each other's detectors. In our English experiments, augmentation increases the distributional similarity between MGTs and HWTs. It lowers AUC for all 12 detectors by 8.13 percentage points on average. Fine-tuning RoBERTa on augmented rather than unaugmented data improves AUC on all four external datasets by 4.60 percentage points on average.
+
 <p align="center">
     <img src="imgs/MAGA_introduction.png" width="50%"> <br>
 </p>
 
 ## MAGA Dataset
 
-The MAGA dataset contains nearly 1 million generations from 12 Generators, 20 Domains (10 English + 10 Chinese), 4 Alignment Methods, and various Decoding Strategies:
+The MAGA dataset contains **936k text instances** (792k machine-generated and 144k human-written) across 12 generators, 20 domains (10 English and 10 Chinese), four alignment methods, and multiple decoding strategies.
 
 | Category                | Values                                                       |
 | ----------------------- | ------------------------------------------------------------ |
 | **Generators**          | GPT-4o-mini, Gemini-2.0-flash, DeepSeek-V3, Qwen3-plus, Mistral-Medium, Hunyuan-TurboS, Llama-3.1-8B-Instruct, gemma-3-12b-it, DeepSeek-R1-0528-Qwen3-8B, Qwen3-8B, Ministral-8B-Instruct-2410, Hunyuan-7B-Instruct |
 | **Domains**             | **English:** Reddit, S2ORC, Wikipedia, wikiHow, Trustpilot Reviews, Amazon Reviews, Yahoo Answers, Natural Questions, CC News, NPR News;<br />**Chinese:** Baidu Tieba, Weibo Review, Rednote Review, CSL, Baidu Baike, Dianping, Douban Review, Baidu Zhidao, Zhihu, CLTS |
-| **Alignment Methods**   | BPO, Roleplaying, Self-Refine, GDARL-CDMMR (the fully-enhanced MAGA split integrates these four methods) |
-| **Decoding Strategies** | Assign different values to each generator. For open-source models, use the values specified in the official `generation_config.json` file. For closed-source models, adopt the recommended values from the official `Technical Report`; if the values are unknown, use the default values of vllm. See our paper for details. |
+| **Alignment Methods**   | Role-playing, BPO, Self-Refine, GDARL-CDMMR (the MAGA split combines all four methods) |
+| **Decoding Strategies** | We use officially recommended decoding parameters where available and vLLM defaults otherwise, keeping them fixed across splits. See Appendix E for details. |
 
 ### Comparison
 
@@ -50,16 +51,16 @@ huggingface-cli download --repo-type dataset anyangsong/MAGA --local-dir /path/t
 huggingface-cli download --repo-type dataset anyangsong/MAGA-cn --local-dir /path/to/MAGA-cn
 ```
 
-Both repositories are structured by data splits:
+Both repositories organize the files by training and validation subsplit, with single-method variants under `extra/`:
 
 ```text
 MAGA/
 ├── train/
-│   ├── MGB_train.jsonl/
-│   └── MAGA_train.jsonl/
+│   ├── MGB_train.jsonl
+│   └── MAGA_train.jsonl
 ├── val/
-│   ├── MGB_val.jsonl/
-│   └── MAGA_val.jsonl/
+│   ├── MGB_val.jsonl
+│   └── MAGA_val.jsonl
 └── extra/
     ├── train/
     │   ├── MAGA_extra_train_BPO.jsonl
@@ -73,11 +74,11 @@ MAGA/
         └── MAGA_extra_val_self_refine.jsonl
 MAGA-cn/
 ├── train/
-│   ├── MGB-cn_train.jsonl/
-│   └── MAGA-cn_train.jsonl/
+│   ├── MGB-cn_train.jsonl
+│   └── MAGA-cn_train.jsonl
 ├── val/
-│   ├── MGB-cn_val.jsonl/
-│   └── MAGA-cn_val.jsonl/
+│   ├── MGB-cn_val.jsonl
+│   └── MAGA-cn_val.jsonl
 └── extra/
     ├── train/
     │   ├── MAGA-cn_extra_train_BPO.jsonl
@@ -91,7 +92,11 @@ MAGA-cn/
         └── MAGA-cn_extra_val_self_refine.jsonl
 ```
 
-The MAGA (full MAGA dataset) consists of two subsets: MAGA (English version) and MAGA-cn, with each subset containing 6 splits. For example, MAGA (English version) comprises 6 splits: MGB (baseline without alignment), MAGA (the fully-enhanced MAGA with 4 alignment methods), and four separate MAGA-extra-\<alignment method\> splits corresponding to each of the 4 alignment methods respectively. The same applies to MAGA-cn. Each split is further divided into two subsplits: train and validation. It should be noted that for cross-sectional comparison, the source human text used for each split is identical. In particular, for GDARL-CDMMR, the part generated by commercial models is directly extracted entirely from MGB. The specific statistical distribution of the number of entries is as follows:
+The MAGA dataset has two language subsets, **MAGA** (English) and **MAGA-cn** (Chinese). Each has six splits. In English, **MGB** is the unaugmented baseline, **MAGA** combines the four methods, and each of the four **MAGA-extra** splits isolates one method. The Chinese subset follows the same structure.
+
+Within each language, all six splits share the same 72k human texts and title-to-generator assignments. Each split contains 72k human–machine pairs. Only open-source generators undergo reinforcement learning, so the GDARL-CDMMR-only split reuses the 36k commercial-model outputs from the baseline. The totals below count shared human texts and reused outputs only once.
+
+Each split is released in two subsplits, `train` (60k pairs) and `val` (12k pairs). A human text and its corresponding outputs stay in the same subsplit across all six settings. We use the full splits for the main experiments.
 
 <p align="center">
     <img src="imgs/statistics.png" width="100%"> <br>
@@ -209,6 +214,8 @@ The default value of batch_size is None, which means the entire dataset is treat
 
 ## Reproduction
 
+The examples below use the training subsplit. Repeat the data preparation and generation steps for the validation subsplit to reconstruct the full split. Keep the title-to-generator assignments fixed across generation settings.
+
 1. First, you need to collect human texts with titles as the source (see details: https://huggingface.co/datasets/anyangsong/MAGA-human-source). Then sample a specific number of entries from each dataset.
 
    Example:
@@ -234,17 +241,17 @@ The default value of batch_size is None, which means the entire dataset is treat
    -id /path/to/human-unmerged
    ```
 
-3. Pre-split the human texts into training and validation sets.
+3. Partition the human texts into training and validation subsplits.
 
    ```bash
    python human_train_test_split.py \
    -i /path/to/human_all.jsonl \
    -tr /path/to/human_train.jsonl \
-   -te /path/to/human_val.jsonl
+   -te /path/to/human_val.jsonl \
    --train_samples_per_domain 6000
    ```
 
-4. Pre-construct prompts for each piece of human text (fully-fused MAGA prompts = BPO + roleplaying). When MAGA constructs original prompts, it will also annotate auxiliary information, marking which model each prompt is assigned to for generation. This assignment is highly balanced, meaning each model generates an equal number of outputs for each domain.
+4. Construct the original prompts and assign titles evenly to generators within each domain. For the combined MAGA split, use Role-playing for the system prompt and BPO for the user prompt.
 
    Examples:
 
@@ -271,7 +278,7 @@ The default value of batch_size is None, which means the entire dataset is treat
 
    Note: In practice, BPO has two optimization modes (stable, aggressive). To ensure stability, we adopt the stable mode, which results in approximately half of the prompts not being optimized.
 
-5. Now you can perform generation for each model individually. MAGA's generate_offline.py/generate_online.py will filter based on annotations, ensuring the input model only generates the outputs assigned to it. You can enable the self-refine parameter to execute self-refine (fully-enhanced MAGA = BPO + roleplaying + GDARL-CDMMR + self-refine). During generation, considering the primary task is writing, for models with mixed think/no_think modes (e.g., Qwen3-8B), we use the no_think mode uniformly. For generation with fast think (/no_think) or only think (deepseek-r1), we remove the chain-of-thought content. All these processes are automatically executed in our generate Python scripts.
+5. Generate texts separately for each model. Use `--filter-model-name` to select its assigned prompts and `--self-refine` to enable Self-Refine. The MAGA split uses Role-playing, BPO, and Self-Refine for all generators. Only open-source generators also undergo GDARL-CDMMR training. During generation, considering the primary task is writing, for models with mixed think/no_think modes (e.g., Qwen3-8B), we use the no_think mode uniformly. For generation with fast think (/no_think) or only think (deepseek-r1), we remove the chain-of-thought content. All these processes are automatically executed in our generate Python scripts.
 
    Example:
 
@@ -314,7 +321,7 @@ The default value of batch_size is None, which means the entire dataset is treat
    -o /path/to/MAGA_train.jsonl
    ```
 
-- For adversarial reinforcement learning training, our key innovation lies in the integration with HC-Var theory. In out-of-distribution (OOD) scenarios, RoBERTa mainly relies on the intrinsic differences between human and machine texts. This means the critical factor is what reward model you input, and this reward model should be experienced rather than starting adversarial learning without any domain knowledge. This is an effective minor improvement at the application level. We provide a simple example of using verl (though it does not support all models, the framework is not limited, and any reinforcement learning framework can be used). For RoBERTa training, we recommend using our train_roberta.py with default hyperparameters consistent with those in our experiments. A example is shown as below:
+- In Cross-Mutual Reward (CMR), each generator group receives rewards from the other group's detector. The aim is to reduce reliance on distribution-specific cues, and better reward human-like writing. We provide an example using `verl`. To fine-tune RoBERTa, use `train_roberta.py` as in the following example.
 
   ```bash
   python train_roberta.py \
@@ -325,34 +332,32 @@ The default value of batch_size is None, which means the entire dataset is treat
   -l logs/RB-MAGA
   ```
 
-  A minor note: Diversity is crucial for MAGA. If you do not want to simply fine-tune RoBERTa on our released MAGA dataset but instead want to fine-tune it on your own reproduced MAGA dataset. If you only reproduce and generate a small portion of the data, failing to ensure data volume and diversity, the generalization performance of your fine-tuned RoBERTa may be unstable. In most cases, the AUC will increase, but due to changes in the decision boundary, 0.5 may no longer be an appropriate threshold, leading to unstable accuracy. In rare cases, the AUC may decrease on some datasets, which could also be due to MAGA inadvertently introducing irrelevant features. Data volume and diversity play a vital role. Therefore, we recommend that if you only partially reproduce the dataset, it is better to mix MGB:MAGA at a ratio of 0.5:0.5 (1:1 mixing is obviously better, but for fair comparison) to achieve more stable generalization performance of the fine-tuned RoBERTa. (When merging by percentage, please note that for complete fairness, you need to maintain the structural presence of MGT and HWT on a 1:1 basis by title. You may try using the merge_by_proportion.py script we provide.)
+  A minor tip for small-scale experiments: With limited data or narrow domain and generator coverage, accuracy can vary across runs. We recommend fine-tuning with several random seeds and reporting the mean and standard deviation. To improve stability, try `merge_by_proportion.py` with `-p1 0.5` on matched MGB and MAGA splits. This keeps the training set size fixed and draws roughly half of the machine texts from each split.
 
-- Try using our Python scripts for analysis. We conducted comprehensive multi-dimensional analysis.
+- Here are a few examples of text analysis using the provided scripts.
 
-   Examples:
-   
-   ```bash
-   python analyze.py \
-   -name maga \
-   -i /path/to/MAGA_train.jsonl \
-   -p /path/to/cardiffnlp/twitter-xlm-roberta-base-sentiment
-   ```
-   
-   ```bash
-   python compute_ppl.py \
-   -d maga \
-   -m Qwen3-8B \
-   -i /path/to/MAGA_train.jsonl \
-   -p /path/to/Qwen/Qwen3-8B \
-   -bs 4
-   ```
-   
-   ```bash
-   python draw_tsne.py \
-   -i /path/to/MAGA_train.jsonl \
-   --n_sample_per_class 1000 \
-   -p /path/to/BAAI/bge-large-en-v1.5
-   ```
+  ```bash
+  python analyze.py \
+  -name maga \
+  -i /path/to/MAGA_train.jsonl \
+  -p /path/to/cardiffnlp/twitter-xlm-roberta-base-sentiment
+  ```
+
+  ```bash
+  python compute_ppl.py \
+  -d maga \
+  -m Qwen3-8B \
+  -i /path/to/MAGA_train.jsonl \
+  -p /path/to/Qwen/Qwen3-8B \
+  -bs 4
+  ```
+
+  ```bash
+  python draw_tsne.py \
+  -i /path/to/MAGA_train.jsonl \
+  --n_sample_per_class 1000 \
+  -p /path/to/BAAI/bge-large-en-v1.5
+  ```
 
 ## Citation
 
